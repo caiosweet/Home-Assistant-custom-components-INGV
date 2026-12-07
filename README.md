@@ -207,14 +207,24 @@ type: markdown
 title: ''
 content: >-
   {% set ingv_entities = integration_entities("ingv_centro_nazionale_terremoti") %}
-  {% set entityid = ingv_entities | select('match','geo_location') | max | default(false) %}
+  {% set latest = namespace(entity_id=false, time=none) %}
+  {% for event in expand(ingv_entities) | selectattr('domain', 'eq', 'geo_location') %}
+    {% if event.state not in ['unknown', 'unavailable'] %}
+      {% set ts = as_timestamp(event.attributes.get('publication_date'), none) %}
+      {% if ts is not none and (latest.time is none or ts > latest.time) %}
+        {% set latest.entity_id = event.entity_id %}
+        {% set latest.time = ts %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+  {% set entityid = latest.entity_id %}
 
   {# START ->> if geo_location entities exist #}
   {% if entityid %} 
   {% set alert_type = {0:'info', 1:'success', 2:'warning', 3:'warning', 4:'error'} %}
   {% set code = {0:'White', 1:'Green', 2:'Gold', 3:'Orange', 4:'Red'} %} 
-  {% set url = "http://shakemap.rm.ingv.it/shake4/data/{}/current/products/{}.jpg" %}
-  {% set url2 = "http://shakemap.ingv.it/shake4/data/{}/current/products/{}.jpg" %} 
+  {% set url = "https://shakemap.ingv.it/data/{}/current/products/{}.jpg" %}
+  {% set viewurl = "https://shakemap.ingv.it/#event/{}" %} 
   {% set openmap = "https://www.openstreetmap.org/?mlat={}&mlon={}#map=12/{}/{}" %}
   {% set id = state_attr(entityid, 'event_id') %} 
   {% set magnitudo = state_attr(entityid, 'magnitude')|float(default=0) %} 
@@ -278,11 +288,11 @@ content: >-
 
   {% if is_state('binary_sensor.download_file', 'on') %}
 
-  <a href="http://shakemap.rm.ingv.it/shake4/view.html?eventid={{id}}"><img
+  <a href="{{ viewurl.format(id) }}"><img
   src="/local/hassiohelp/downloads/lastquake.jpg?t='{{now().timestamp()}}'"></a>
   {% else %} 
-  <a  href="http://shakemap.rm.ingv.it/shake4/view.html?eventid={{id}}"><img
-  src="http://shakemap.rm.ingv.it/shake4/data/{{id}}/current/products/pga.jpg"></a>
+  <a  href="{{ viewurl.format(id) }}"><img
+  src="{{ url.format(id, 'pga') }}"></a>
   {% endif %} {% endif %}
 
 
