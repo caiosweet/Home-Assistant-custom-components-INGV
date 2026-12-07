@@ -207,7 +207,17 @@ type: markdown
 title: ''
 content: >-
   {% set ingv_entities = integration_entities("ingv_centro_nazionale_terremoti") %}
-  {% set entityid = ingv_entities | select('match','geo_location') | max | default(false) %}
+  {% set latest = namespace(entity_id=false, time=none) %}
+  {% for event in expand(ingv_entities) | selectattr('domain', 'eq', 'geo_location') %}
+    {% if event.state not in ['unknown', 'unavailable'] %}
+      {% set ts = as_timestamp(event.attributes.get('publication_date'), none) %}
+      {% if ts is not none and (latest.time is none or ts > latest.time) %}
+        {% set latest.entity_id = event.entity_id %}
+        {% set latest.time = ts %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+  {% set entityid = latest.entity_id %}
 
   {# START ->> if geo_location entities exist #}
   {% if entityid %} 
